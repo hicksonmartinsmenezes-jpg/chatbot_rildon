@@ -124,7 +124,50 @@ let fabricantesParaFallback = new Set();
 let _fallbackFabricanteContagem = 0;
 const FABRICANTE_MIN_PARA_FALLBACK = 20;
 
+// Quebra o nome do X2 em blocos "<descrição> - <MARCA> - <código>". Normaliza
+// separadores fora do padrão (conferido no CSV de estoque, 2026-11-30):
+// travessão "–"/"—", hífen colado depois ("HOGGAR- WEGA") e hífen colado
+// antes da marca ("PCT C/ 10 -SULCARBON - SC 1730").
+function _partesDoNome(nome) {
+  return String(nome || "")
+    .replace(/[–—]/g, "-")
+    .replace(/(?<=\S)-(?=\s)/g, " -")
+    .replace(/ -(?=[A-Za-zÀ-ÿ][^-]{1,30} - )/g, " - ")
+    .split(" - ");
+}
+
+// Marca "colada" no código do fim do nome ("<desc> - VP7013", "<desc> - DNI 0561",
+// "<desc> - MANCAL DE ACIONAMENTO - ZM 89.890.00", "<desc> - OAP - ZEN 5565"):
+// o último bloco começa com uma marca conhecida seguida de número. Só vale
+// quando o parsing normal não achou marca conhecida (nunca troca uma marca
+// que já é conhecida). Conferido no CSV de estoque do X2 (2026-11-30): VP, LCG,
+// DNI, ZM, TC, ZEN, DS, ASX e DSC perdiam centenas de peças por isso.
+function _marcaColadaNoCodigo(partes) {
+  if (partes.length < 2) return null;
+  for (let i = partes.length - 1; i >= 1; i--) {
+    const b = partes[i].trim();
+    if (!b) continue;
+    const m = b.toUpperCase().match(/^([A-Z]{1,4})\s?\d/);
+    return m && fabricantesParaFallback.has(m[1]) ? { marca: m[1], codigo: b } : null;
+  }
+  return null;
+}
+
+// Marca no fim do nome, sem hífen nenhum ("MOTOR DE PARTIDA VW ZEN 32015",
+// "TERMINAL DO MOTOR ZM 17.000.33"): "<MARCA conhecida> <número>" fechando o nome.
+function _marcaNoFimDoNome(nome) {
+  const m = String(nome || "").trim().toUpperCase().match(/(?:^|\s)([A-Z]{2,4})\s(\d[\d.-]*)$/);
+  return m && fabricantesParaFallback.has(m[1]) ? { marca: m[1], codigo: `${m[1]} ${m[2]}` } : null;
+}
+
 function _extrairFabricante(nome) {
+  const base = _extrairFabricanteBase(nome);
+  if (base && fabricantesParaFallback.has(_normalizarFabricante(base) || "")) return base;
+  const colada = _marcaColadaNoCodigo(_partesDoNome(nome)) || _marcaNoFimDoNome(nome);
+  return colada ? colada.marca : base;
+}
+
+function _extrairFabricanteBase(nome) {
   // BUG REAL achado 2026-09-01 (testando import do Catálogo Promocional com
   // arquivo real do usuário, "Wega Estoque.xlsx"): produto "ELEMENTO
   // FILTRANTE DE CABINE PEUGEOT 207/ 206/ HOGGAR- WEGA - AKX35157" (código
@@ -140,21 +183,61 @@ function _extrairFabricante(nome) {
   // hífen já tem espaço DEPOIS mas não ANTES. Nunca mexe em hífen de código
   // composto (ex: "AKX1445-2", "FAP4054/2"), que não têm espaço nenhum ao
   // redor — continuam sem fabricante identificado, como já era o caso.
-  const normalizado = String(nome || "").replace(/(?<=\S)-(?=\s)/g, " -");
-  const partes = normalizado.split(" - ");
+  const partes = _partesDoNome(nome);
   if (partes.length === 2) {
     // Padrão "<descrição> - ZEN 24131" (sem o 2º hífen): o fabricante é a
     // 1ª palavra da referência, MAS só quando ela já é um fabricante conhecido
     // (visto em 20+ produtos no padrão de 3 blocos) — ver _carregarIndices.
+    const composta = _marcaMultipalavraNoBloco(partes[1]);
+    if (composta) {
+      _fallbackFabricanteContagem++;
+      return composta.marca;
+    }
     const primeira = partes[1].trim().split(/\s+/)[0].toUpperCase();
     if (primeira && fabricantesParaFallback.has(primeira)) {
       _fallbackFabricanteContagem++;
       return primeira;
     }
-    return null;
+    return _fabricantePorPadraoNoNome(partes);
   }
-  if (partes.length !== 3) return null;
+  if (partes.length !== 3) return _fabricantePorPadraoNoNome(partes);
   return partes[1].trim();
+}
+
+// Issue #128: marcas com manual próprio cujo nome no X2 foge do padrão
+// "<descrição> - FAB - <código>" (conferido ao vivo na VPS, 2026-11-28):
+// "ORBI BOIND - ORB 240", "… - ASX6104", "… - DML-001B01",
+// "… -TORPA - TP-074" (hífen colado) e "… - FERTAK - FK 1326" /
+// "… - SHERMAN - A136-24" em nomes com 4+ blocos. Só roda quando o parsing
+// normal não achou fabricante, então nunca muda um resultado existente.
+function _fabricantePorPadraoNoNome(partes) {
+  if (partes.length >= 4) {
+    // Descrição com " - " dentro ("TERMOMETRO 40 - 120C ... - 12M - M01.164"):
+    // a marca é o penúltimo bloco; senão, o 2º (ex: "... - 3RHO - COM 03 SAÍDAS - I 7722").
+    // _normalizarFabricante aplica os aliases ("AUTOPÓLI" -> "AUTOPOLI").
+    const penultimo = _normalizarFabricante(partes[partes.length - 2]) || "";
+    if (fabricantesParaFallback.has(penultimo)) return penultimo;
+    const marca = _normalizarFabricante(partes[1]) || "";
+    if (fabricantesParaFallback.has(marca)) return marca;
+    // Issue #142: marca em qualquer bloco do meio ("... - CX C/ 10 - AUTOPOLI - AP1324 - 67 BRANCO").
+    for (let i = 2; i < partes.length - 2; i++) {
+      const b = _normalizarFabricante(partes[i]) || "";
+      if (fabricantesParaFallback.has(b)) return b;
+    }
+  } else if (partes.length === 2) {
+    const ult = partes[0].trim().split(/\s+/).pop().toUpperCase();
+    if (fabricantesParaFallback.has(ult)) return ult;
+  }
+  const ultimo = String(partes[partes.length - 1] || "").trim().toUpperCase();
+  if (/^ASX\d/.test(ultimo)) return "ASX";
+  if (/^DML[-\s]/.test(ultimo)) return "DML";
+  if (/^ORB\s?\d/.test(ultimo)) return "ORBI";
+  const meio = partes.slice(1, -1).map(b => b.trim().toUpperCase());
+  for (const marca of ["FERTAK", "SHERMAN"]) {
+    if (meio.includes(marca)) return marca;
+  }
+  if (partes.slice(0, -1).some(b => /(?:^|[\s-])TORPA$/i.test(b.trim()))) return "TORPA";
+  return null;
 }
 
 // 2026-10-28 (ver DIVISOES_MARCA_POR_FABRICANTE abaixo): mesmo parsing de
@@ -172,10 +255,45 @@ function _extrairFabricante(nome) {
 // ramo de 3 blocos) também tem código resolvido aqui, sem divergência
 // possível entre os dois (mesmo split, mesmos 3 blocos).
 function _extrairCodigoFabricanteDoNome(nome) {
-  const normalizado = String(nome || "").replace(/(?<=\S)-(?=\s)/g, " -");
-  const partes = normalizado.split(" - ");
-  if (partes.length !== 3) return null;
-  return partes[2].trim();
+  const partes = _partesDoNome(nome);
+  const base = partes.length !== 3 ? _codigoFabricantePorPadraoNoNome(partes) : partes[2].trim();
+  const baseBase = _extrairFabricanteBase(nome);
+  if (baseBase && fabricantesParaFallback.has(_normalizarFabricante(baseBase) || "")) return base;
+  const colada = _marcaColadaNoCodigo(partes) || _marcaNoFimDoNome(nome);
+  return colada ? colada.codigo : base;
+}
+
+// Variantes de nome que o parsing de 3 blocos não pega (conferido no 3RHO,
+// 2026-11-28; só vale pra marcas já conhecidas em fabricantesParaFallback):
+//  - "<desc> - 3RHO -I 3338"            (hífen colado antes do código)
+//  - "<desc> 3RHO - I 3392"             (marca colada no fim da descrição)
+//  - "<desc> - 3RHO - COM 03 SAÍDAS - I 7722" (4+ blocos, marca no 2º)
+function _codigoFabricantePorPadraoNoNome(partes) {
+  if (partes.length === 2) {
+    const composta = _marcaMultipalavraNoBloco(partes[1]);
+    if (composta) return composta.codigo;
+    const m = partes[1].trim().match(/^(\S+)\s*-\s*(\S.*)$/);
+    if (m && fabricantesParaFallback.has(m[1].toUpperCase())) return m[2].trim();
+    const ult = partes[0].trim().split(/\s+/).pop().toUpperCase();
+    if (fabricantesParaFallback.has(ult)) return partes[1].trim() || null;
+    return null;
+  }
+  if (partes.length >= 4 && (
+    fabricantesParaFallback.has(_normalizarFabricante(partes[1]) || "") ||
+    fabricantesParaFallback.has(_normalizarFabricante(partes[partes.length - 2]) || "")
+  )) {
+    return partes[partes.length - 1].trim() || null;
+  }
+  if (partes.length >= 4) {
+    for (let i = 2; i < partes.length - 2; i++) {
+      if (fabricantesParaFallback.has(_normalizarFabricante(partes[i]) || "")) {
+        // pula blocos de embalagem ("EMB C/ 02", "CX C/ 10"): o código é o próximo
+        const cod = partes.slice(i + 1).map(b => b.trim()).find(b => b && !/^(EMB|CX|PCT|KIT|UN)\b/i.test(b));
+        return cod || partes[partes.length - 1].trim() || null;
+      }
+    }
+  }
+  return null;
 }
 
 // Mesma marca grafada de formas diferentes no catálogo real (achado
@@ -184,7 +302,39 @@ function _extrairCodigoFabricanteDoNome(nome) {
 // vezes.
 // Ver comentário acima, em _carregarIndices, sobre por que estas marcas
 // precisam de seed manual (nunca aparecem no padrão de 3 blocos).
-const FABRICANTES_FALLBACK_MANUAIS = ["DNI"];
+// 2026-11-30: marcas com menos de 20 produtos no padrão de 3 blocos, mas que
+// aparecem em nomes de 4+ blocos ("… - CX C/ 10 - AUTOPOLI - AP1202") e por
+// isso perdiam peças (conferido ao vivo na VPS: AUTOPOLI, USIFIO, NEOLUX,
+// FEK, MECABRAZIL, D PAULA, DELCO REMY ficavam sem fabricante nesses nomes).
+const FABRICANTES_FALLBACK_MANUAIS = [
+  "DNI", "DS", "ZM", "TC", "DSC", "LCG", "ORBI", "FERTAK", "ASX", "DML",
+  "TORPA", "SHERMAN", "VP",
+  "AUTOPOLI", "USIFIO", "NEOLUX", "FEK", "MECABRAZIL", "D PAULA", "DELCO REMY",
+  // 2026-11-30: marcas com espaço no nome (fora do auto-aprendizado, que ignora espaço)
+  "CABOS BC", "PREMIER BOBINAS", "PRIME PARTS", "FIAMM",
+];
+
+// Marcas de nome composto que aparecem no padrão de 2 blocos
+// "<descrição> - CAR 80 <referência>": a 1ª palavra ("CAR") não é a marca.
+const FABRICANTES_MULTIPALAVRA_2_BLOCOS = ["CAR 80"];
+
+// "CAR 80 SILSPRCN" -> { marca: "CAR 80", codigo: "SILSPRCN" }
+function _marcaMultipalavraNoBloco(bloco) {
+  const up = String(bloco || "").trim().replace(/\s+/g, " ").toUpperCase();
+  for (const m of FABRICANTES_MULTIPALAVRA_2_BLOCOS) {
+    if (up === m || up.startsWith(m + " ")) return { marca: m, codigo: up.slice(m.length).trim() || null };
+    // "CAR 8030": o número do produto vem colado em "CAR 80"
+    if (up.startsWith(m) && /^\d/.test(up.slice(m.length))) return { marca: m, codigo: up };
+  }
+  return null;
+}
+
+// Marcas com manual próprio (pasta CATALOGO DESIGNER) que têm poucos
+// produtos no X2 (<5) mas precisam aparecer no dropdown (Issue #126).
+const FABRICANTES_SEMPRE_VISIVEIS = new Set([
+  "BILBAO", "BUILDING", "DIAL", "FEK", "THERMOVAL", "USIFIO", "SHERMAN", "VP", "TORPA",
+  "PRIME PARTS", "CAR 80",
+]);
 
 // PARCERIA DE MARCA (pedido do usuário, 2026-10-28): Inova e Pradolux são
 // marcas parceiras — o X2 não tem "INOVA" cadastrado como fabricante
@@ -214,6 +364,10 @@ const FABRICANTE_ALIASES = {
   "MULTILGHT": "MULTILIGHT",
   "MARÍLIA": "MARILIA",
   "SPEED BREAK": "SPEED BRAKE",
+  "AUTOPÓLI": "AUTOPOLI",
+  "BC CABOS": "CABOS BC",
+  "RAINHADA": "RAINHA",
+  "VETOR 2RS": "VETOR",
 };
 
 // Ruído comum que cai no mesmo formato "descrição - X - referência" sem X
@@ -756,7 +910,7 @@ function _carregarIndices() {
   // 3 blocos. Servem só pro fallback de nomes "<descrição> - ZEN 24131".
   const contagem3 = new Map();
   for (const p of melhorPorCodigo.values()) {
-    const partes = String(p.nome || "").replace(/(?<=\S)-(?=\s)/g, " -").split(" - ");
+    const partes = _partesDoNome(p.nome);
     if (partes.length !== 3) continue;
     const f = _normalizarFabricante(partes[1].trim());
     if (f) contagem3.set(f, (contagem3.get(f) || 0) + 1);
@@ -839,7 +993,7 @@ function recarregarIndices() {
   _carregarIndices();
 
   fabricantesDisponiveis = [...fabricanteCount.entries()]
-    .filter(([, contagem]) => contagem >= FABRICANTE_MIN_OCORRENCIAS)
+    .filter(([nome, contagem]) => contagem >= FABRICANTE_MIN_OCORRENCIAS || FABRICANTES_SEMPRE_VISIVEIS.has(String(nome).toUpperCase()))
     .map(([nome]) => nome)
     .sort((a, b) => a.localeCompare(b, "pt-BR"));
 

@@ -6,11 +6,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { instalarMockHttpPdf, fabricantesPedidos } = require('./helpers/mock-http-pdf');
 
 describe('envio ao Drive: Mecânica e Elétrica em arquivos separados', () => {
   const envOriginal = { ...process.env };
   let tokenPath;
   let filesCreate;
+  let httpGet;
 
   // ZM tem as duas divisões; AUTOPOLI só tem uma.
   const OPCOES = [
@@ -21,6 +23,8 @@ describe('envio ao Drive: Mecânica e Elétrica em arquivos separados', () => {
 
   beforeEach(() => {
     jest.resetModules();
+    // 2026-12-01: o PDF agora é baixado com node:http, não com fetch.
+    httpGet = instalarMockHttpPdf();
     tokenPath = path.join(os.tmpdir(), `drive-token-eletrica-${process.pid}.json`);
     fs.writeFileSync(tokenPath, '{"refresh_token":"a"}');
     Object.assign(process.env, {
@@ -32,9 +36,6 @@ describe('envio ao Drive: Mecânica e Elétrica em arquivos separados', () => {
     });
     global.fetch = jest.fn(async (url) => {
       const u = String(url);
-      if (u.includes('exportar-pdf')) {
-        return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
-      }
       if (u.includes('buscar-codigo')) {
         return { ok: true, json: async () => ({ produtos: [{ codigo: '1', fabricante: 'ZM' }] }) };
       }
@@ -76,11 +77,7 @@ describe('envio ao Drive: Mecânica e Elétrica em arquivos separados', () => {
   test('cada arquivo é gerado a partir da sua própria versão do catálogo', async () => {
     const drive = require('../scripts/x2-drive-lancamentos');
     await drive.rodarUploadTodosFabricantes({ pausaSegundos: 0 });
-    const pedidos = global.fetch.mock.calls
-      .map(([u]) => String(u))
-      .filter((u) => u.includes('exportar-pdf'))
-      .map((u) => decodeURIComponent(new URL(u).searchParams.get('fabricante')));
-    expect(pedidos).toEqual(['AUTOPOLI', 'ZM::mecanica', 'ZM::eletrica']);
+    expect(fabricantesPedidos(httpGet)).toEqual(['AUTOPOLI', 'ZM::mecanica', 'ZM::eletrica']);
   });
 
   test('a simulação lista os dois nomes de arquivo e não envia nada', async () => {

@@ -20,8 +20,12 @@ describe('rodarUploadTodosFabricantes (dryRun) e listarFabricantesDrive', () => 
     });
     global.fetch = jest.fn(async () => ({
       ok: true,
+      // 2026-12-01: a fixture tinha "PERFECT" e "PERFECT::mecanica" juntos, o
+      // que listarFabricantesCatalogoCompleto nunca produz — marca com as
+      // duas divisões sai como "::mecanica" + "::eletrica", e marca de uma
+      // divisão só sai com o nome puro (ver catalogo-x2.service.js).
       json: async () => ({ opcoes: [
-        { value: 'PERFECT' }, { value: 'PERFECT::mecanica' }, { value: 'SKF' }, { value: 'VOLDA' },
+        { value: 'PERFECT::mecanica' }, { value: 'PERFECT::eletrica' }, { value: 'SKF' }, { value: 'VOLDA' },
       ] }),
     }));
   });
@@ -35,8 +39,14 @@ describe('rodarUploadTodosFabricantes (dryRun) e listarFabricantesDrive', () => 
     const drive = require('../scripts/x2-drive-lancamentos');
     const log = jest.spyOn(console, 'log').mockImplementation(() => {});
     const r = await drive.rodarUploadTodosFabricantes({ so: ['perfect', 'SKF'], dryRun: true, pausaSegundos: 0 });
+    const linhas = log.mock.calls.map(([l]) => String(l)).join('\n');
     log.mockRestore();
-    expect(r.fabricantes.sort()).toEqual(['PERFECT', 'SKF']);
+    // 2026-12-01: PERFECT aparece duas vezes porque gera dois arquivos no
+    // Drive, um por divisão (ver _nomeArquivoFabricante).
+    expect(r.fabricantes.sort()).toEqual(['PERFECT', 'PERFECT', 'SKF']);
+    expect(linhas).toContain('PERFECT.pdf');
+    expect(linhas).toContain('PERFECT - Elétrica.pdf');
+    expect(linhas).toContain('SKF.pdf');
     expect(r.enviados).toEqual([]);
     expect(global.fetch).toHaveBeenCalledTimes(1); // só a listagem, nenhum PDF baixado
   });

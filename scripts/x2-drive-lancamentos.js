@@ -203,15 +203,29 @@ async function _pausar(ms, deveParar) {
 // catalogo-x2.service.js). Sem esta tradução o arquivo iria pro Drive da
 // equipe com esse nome cru — achado na sessão de testes de 2026-10-17
 // (ainda não tinha acontecido: a opção nunca havia sido enviada).
-function _nomeArquivoFabricante(fabricante) {
-  const nome = fabricante === '__DIVERSOS_TODOS_FABRICANTES__'
+// DECISÃO DO USUÁRIO (2026-12-01): marca que tem as duas divisões passa a ter
+// DOIS arquivos no Drive — "<marca>.pdf" (Mecânica) e "<marca> - Elétrica.pdf"
+// —, no mesmo formato que o catálogo manual já usava ("VETOR, E-KLASS, TESLA -
+// Elétrica.pdf"). Antes só a Mecânica subia, e as 1432 peças de Elétrica de ZM
+// (528), VETOR (376), ZEN (366), PERFECT (83), VOLDA (43), MOBENSANI (15),
+// MARVINI (8), SKF (6), REXON (2), DIVERSOS (2) e SPEED BRAKE (3) nunca
+// chegavam ao Drive — medido na VPS em 01/12/2026.
+//
+// Recebe o VALOR da opção do Catálogo Completo ("ZM::mecanica",
+// "ZM::eletrica" ou "AUTOPOLI", ver listarFabricantesCatalogoCompleto em
+// catalogo-x2.service.js), não só o nome da marca.
+function _nomeArquivoFabricante(valorOpcao) {
+  const valor = String(valorOpcao || '');
+  const base = valor.split('::')[0];
+  const nome = base === '__DIVERSOS_TODOS_FABRICANTES__'
     ? 'DIVERSOS (todos os fabricantes)'
-    : fabricante;
-  return `${nome}.pdf`;
+    : base;
+  return valor.endsWith('::eletrica') ? `${nome} - Elétrica.pdf` : `${nome}.pdf`;
 }
 
-async function _enviarPdfParaDrive(drive, pastaId, fabricante, bufferPdf) {
-  const nomeArquivo = _nomeArquivoFabricante(fabricante);
+async function _enviarPdfParaDrive(drive, pastaId, valorOpcao, bufferPdf) {
+  const fabricante = String(valorOpcao || '').split('::')[0];
+  const nomeArquivo = _nomeArquivoFabricante(valorOpcao);
   const q = `name='${_escaparNomeParaQuery(nomeArquivo)}' and '${pastaId}' in parents and trashed=false`;
   const busca = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
   const existente = (busca.data.files || [])[0];
@@ -282,30 +296,34 @@ async function rodarUploadDrive(codigos, { deveParar } = {}) {
   // Auditoria 2026-09-30: fabricante que tem catálogo "- Mecânica" tem o
   // "<fabricante>.pdf" do Drive no estilo Mecânica (reenvio manual de
   // 22/09). Antes o envio automático mandava o estilo elétrica por cima.
-  const mecanica = await _fabricantesComVersaoMecanica({ baseUrl: BASE_URL, apiToken: config.apiToken });
+  // 2026-12-01: agora as duas versões sobem, cada uma no seu arquivo (ver
+  // _nomeArquivoFabricante) — a Mecânica continua sendo o "<marca>.pdf".
+  const opcoes = await _opcoesCatalogoCompleto({ baseUrl: BASE_URL, apiToken: config.apiToken });
+  const alvo = fabricantes.flatMap((f) => _opcoesDoFabricante(f, opcoes));
 
-  for (const fabricante of fabricantes) {
+  for (const valorPdf of alvo) {
+    const fabricante = String(valorPdf).split('::')[0];
+    const arquivo = _nomeArquivoFabricante(valorPdf);
     if (deveParar && deveParar()) {
       resultado.cancelado = true;
-      console.log(`[x2-drive] ⏹ cancelado — parando antes de "${fabricante}" (${resultado.enviados.length} de ${fabricantes.length} enviado(s)).`);
+      console.log(`[x2-drive] ⏹ cancelado — parando antes de "${arquivo}" (${resultado.enviados.length} de ${alvo.length} enviado(s)).`);
       break;
     }
     try {
       const drive = await _clienteDrive(config.clientId, config.clientSecret, path.resolve(config.tokenPath));
-      const valorPdf = mecanica.has(fabricante) ? `${fabricante}::mecanica` : fabricante;
       const bufferPdf = await _baixarPdfFabricante(valorPdf, { baseUrl: BASE_URL, apiToken: config.apiToken, fresco: true });
-      const envio = await _enviarPdfParaDrive(drive, config.pastaId, fabricante, bufferPdf);
+      const envio = await _enviarPdfParaDrive(drive, config.pastaId, valorPdf, bufferPdf);
       resultado.enviados.push(envio);
-      console.log(`[x2-drive] ${fabricante}.pdf — ${envio.acao} no Drive.`);
+      console.log(`[x2-drive] ${arquivo} — ${envio.acao} no Drive.`);
     } catch (e) {
       if (_ehTokenInvalido(e)) {
         _driveClientCache = null;
         resultado.erros.push({ fabricante, erro: MSG_TOKEN_INVALIDO });
-        console.error(`[x2-drive] ${MSG_TOKEN_INVALIDO}. Envio interrompido em "${fabricante}".`);
+        console.error(`[x2-drive] ${MSG_TOKEN_INVALIDO}. Envio interrompido em "${arquivo}".`);
         break;
       }
       resultado.erros.push({ fabricante, erro: e.message });
-      console.error(`[x2-drive] falha ao subir PDF de "${fabricante}":`, e.message);
+      console.error(`[x2-drive] falha ao subir PDF de "${arquivo}":`, e.message);
     }
   }
 
@@ -371,17 +389,27 @@ async function rodarUploadTodosMecanica() {
   return resultado;
 }
 
-// Lista dos fabricantes que têm opção "- Mecânica" no Catálogo Completo.
-// Best-effort: se a consulta falhar, devolve Set vazio (comportamento antigo).
-async function _fabricantesComVersaoMecanica({ baseUrl, apiToken }) {
+// Todos os valores de opção do Catálogo Completo ("AUTOPOLI", "ZM::mecanica",
+// "ZM::eletrica", ...). Best-effort: se a consulta falhar, devolve lista
+// vazia e quem chama cai no nome da marca sem sufixo (comportamento antigo).
+async function _opcoesCatalogoCompleto({ baseUrl, apiToken }) {
   try {
     const r = await fetch(`${baseUrl}/api/catalogo/fabricantes-completo`, { headers: { Authorization: `Bearer ${apiToken}` } });
-    if (!r.ok) return new Set();
+    if (!r.ok) return [];
     const d = await r.json();
-    return new Set((d.opcoes || []).filter((o) => String(o.value).endsWith('::mecanica')).map((o) => String(o.value).split('::')[0]));
+    return (d.opcoes || []).map((o) => String(o.value));
   } catch {
-    return new Set();
+    return [];
   }
+}
+
+// Quais arquivos uma marca gera no Drive. Marca com as duas divisões gera
+// dois ("ZM::mecanica" → ZM.pdf e "ZM::eletrica" → ZM - Elétrica.pdf); marca
+// de uma divisão só gera um, com o nome dela mesma. Sem a lista de opções
+// (consulta falhou), cai no nome cru — o mesmo que o código fazia antes.
+function _opcoesDoFabricante(fabricante, opcoes) {
+  const minhas = (opcoes || []).filter((v) => v.split('::')[0] === fabricante);
+  return minhas.length ? minhas : [fabricante];
 }
 
 // Reenvio SEMANAL de todos os catálogos (auditoria 2026-09-30): o envio
@@ -402,15 +430,11 @@ async function rodarUploadTodosFabricantes({ exceto = [], so = null, limite = 0,
   });
   if (!respostaLista.ok) throw new Error(`Falha ao listar fabricantes do Catálogo Completo (HTTP ${respostaLista.status}).`);
   const opcoes = (await respostaLista.json()).opcoes || [];
-  const mecanicaBase = new Set(opcoes.filter((o) => String(o.value).endsWith('::mecanica')).map((o) => String(o.value).split('::')[0]));
   const pulados = new Set(exceto);
-  // Mecânica vence quando o fabricante tem as duas versões (mesma regra do
-  // reenvio manual: o "<fabricante>.pdf" do Drive é o Mecânica).
-  const alvo = opcoes.filter((o) => {
-    const base = String(o.value).split('::')[0];
-    if (pulados.has(base)) return false;
-    return String(o.value).endsWith('::mecanica') || !mecanicaBase.has(base);
-  });
+  // 2026-12-01 (decisão do usuário): as DUAS versões sobem, cada uma no seu
+  // arquivo (ver _nomeArquivoFabricante). Antes a Mecânica vencia e a
+  // Elétrica da marca simplesmente não ia ao Drive.
+  const alvo = opcoes.filter((o) => !pulados.has(String(o.value).split('::')[0]));
   // Filtros para rodar em lotes (evita sobrecarregar o bot): `so` = lista de
   // nomes (sem acento/maiúsculas não importam), `limite` = máximo por execução.
   // BUG REAL (Issue #85): `alvoFinal` era o MESMO array que `alvo`. Sem `so`
@@ -429,9 +453,7 @@ async function rodarUploadTodosFabricantes({ exceto = [], so = null, limite = 0,
   if (!alvo.length) return resultado;
   if (dryRun) {
     console.log(`[x2-drive] SIMULAÇÃO — enviaria ${alvo.length} catálogo(s) ao Drive (nada foi gerado nem enviado):`);
-    for (const o of alvo) {
-      console.log(`  • ${_nomeArquivoFabricante(String(o.value).split('::')[0])}${String(o.value).endsWith('::mecanica') ? ' (versão Mecânica)' : ''}`);
-    }
+    for (const o of alvo) console.log(`  • ${_nomeArquivoFabricante(o.value)}`);
     return resultado;
   }
   console.log(`[x2-drive] reenvio completo: ${alvo.length} catálogo(s) ao Drive (1 por vez, pausa de ${pausaSegundos}s entre eles).`);
@@ -442,13 +464,14 @@ async function rodarUploadTodosFabricantes({ exceto = [], so = null, limite = 0,
   };
   for (const opcao of alvo) {
     const nome = String(opcao.value).split('::')[0];
+    const arquivo = _nomeArquivoFabricante(opcao.value);
     // Issue #85: sem esta checagem, "Cancelar" e o timeout do painel só
     // mudavam o texto da tela — o lote seguia até o último fabricante.
-    if (parar()) { marcarCancelado(nome); break; }
+    if (parar()) { marcarCancelado(arquivo); break; }
     // Só gera o próximo PDF se o bot estiver respondendo rápido (protege o
     // painel de atendimento — gerar PDF pesa muito no mesmo processo).
     const ok = await _aguardarBotSaudavel(BASE_URL, config.apiToken, deveParar);
-    if (parar()) { marcarCancelado(nome); break; }
+    if (parar()) { marcarCancelado(arquivo); break; }
     if (!ok) {
       resultado.erros.push({ fabricante: nome, erro: 'bot lento/indisponível — reenvio interrompido para proteger o painel' });
       console.error('[x2-drive] bot não ficou saudável a tempo — parando aqui. Rode de novo mais tarde (com --so ou --limite).');
@@ -460,18 +483,18 @@ async function rodarUploadTodosFabricantes({ exceto = [], so = null, limite = 0,
       // Sem `fresco`, o endpoint pode devolver o PDF semanal em cache, que
       // ainda não inclui produtos DNI recém reconhecidos pelo parser.
       const bufferPdf = await _baixarPdfFabricante(opcao.value, { baseUrl: BASE_URL, apiToken: config.apiToken, fresco: true });
-      const envio = await _enviarPdfParaDrive(drive, config.pastaId, nome, bufferPdf);
+      const envio = await _enviarPdfParaDrive(drive, config.pastaId, opcao.value, bufferPdf);
       resultado.enviados.push(envio);
-      console.log(`[x2-drive] ${nome}.pdf — ${envio.acao} no Drive.`);
+      console.log(`[x2-drive] ${arquivo} — ${envio.acao} no Drive.`);
     } catch (e) {
       if (_ehTokenInvalido(e)) {
         _driveClientCache = null;
         resultado.erros.push({ fabricante: nome, erro: MSG_TOKEN_INVALIDO });
-        console.error(`[x2-drive] ${MSG_TOKEN_INVALIDO}. Envio interrompido em "${nome}".`);
+        console.error(`[x2-drive] ${MSG_TOKEN_INVALIDO}. Envio interrompido em "${arquivo}".`);
         break;
       }
       resultado.erros.push({ fabricante: nome, erro: e.message });
-      console.error(`[x2-drive] falha ao subir PDF de "${nome}":`, e.message);
+      console.error(`[x2-drive] falha ao subir PDF de "${arquivo}":`, e.message);
     }
     if (pausaSegundos > 0) await _pausar(pausaSegundos * 1000, deveParar);
   }

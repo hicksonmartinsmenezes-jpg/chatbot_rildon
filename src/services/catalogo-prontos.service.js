@@ -13,7 +13,7 @@ const logger = require("../utils/logger");
 const PASTA = process.env.CATALOGOS_PRONTOS_DIR || path.join(__dirname, "..", "..", "catalogos-prontos");
 // Incrementar quando uma mudança no gerador exigir descartar PDFs já prontos.
 // A revisão também invalida as cópias locais do programa da loja.
-const REVISAO_PDF = "2026-10-29-sem-foto-v1";
+const REVISAO_PDF = "2026-12-01-indice-montadoras-v1";
 
 function arquivo(chave) {
   const texto = String(chave || "");

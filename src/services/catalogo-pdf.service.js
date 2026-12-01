@@ -3820,6 +3820,112 @@ function _desenharLinhaIndice(doc, textoLinha, numeroPagina, y, larguraTotal) {
   doc.fillColor("#111827").font("Helvetica");
 }
 
+// Issue #119 (2026-12-01, pedido do usuário): o índice ganha, logo abaixo do
+// nome de cada Linha, uma faixa de "chips" com as montadoras daquela Linha e a
+// página onde cada uma começa; Linha e chips são links clicáveis. Constantes
+// do chip (medidas escolhidas no mockup aprovado).
+const INDICE_CHIP_FONTE = "Helvetica";
+const INDICE_CHIP_FONTE_NEGRITO = "Helvetica-Bold";
+const INDICE_CHIP_TAMANHO = 9;
+const INDICE_CHIP_ALTURA = 14;
+const INDICE_CHIP_PAD_X = 7;
+const INDICE_CHIP_GAP_X = 4;
+const INDICE_CHIP_GAP_Y = 4;
+const INDICE_CHIP_COR_FUNDO = "#e8f0fa";
+const INDICE_CHIP_COR_TEXTO = "#0b2a6f";
+const INDICE_CHIPS_RECUO_TOPO = -6; // aproxima os chips do nome da Linha
+const INDICE_LINHA_RESPIRO_FINAL = 14;
+
+// "UNIVERSAL // DIVERSOS" -> "Universal // Diversos"
+function _nomeMontadoraParaChip(nome) {
+  return String(nome || "")
+    .toLocaleLowerCase("pt-BR")
+    .replace(/(^|[\s/(-])(\p{L})/gu, (m, sep, letra) => sep + letra.toLocaleUpperCase("pt-BR"));
+}
+
+// Nome do destino nomeado de uma página (alvo dos links do índice).
+function _destinoPagina(numeroPagina) {
+  return `pg-${numeroPagina}`;
+}
+
+// Monta o layout do índice (só mede, não desenha). `infoGrupos[i]` =
+// { pagina, marcas: [{ nome, pagina }] } com páginas JÁ absolutas. Devolve as
+// páginas do índice, cada uma com as linhas { grupo, y, chips: [{ x, y, w, texto, pagina }] }.
+function _montarLayoutIndice(doc, infoGrupos, areaTopoY, areaFimY, larguraUtil) {
+  const paginas = [[]];
+  let y = areaTopoY;
+  infoGrupos.forEach((info, grupo) => {
+    const chips = [];
+    let cx = 0;
+    let linhaChip = 0;
+    (info.marcas || []).forEach((m) => {
+      const texto = _nomeMontadoraParaChip(m.nome);
+      doc.font(INDICE_CHIP_FONTE).fontSize(INDICE_CHIP_TAMANHO);
+      const wNome = doc.widthOfString(texto);
+      doc.font(INDICE_CHIP_FONTE_NEGRITO).fontSize(INDICE_CHIP_TAMANHO);
+      const wNum = doc.widthOfString(String(m.pagina));
+      const w = Math.min(larguraUtil, INDICE_CHIP_PAD_X * 2 + wNome + 3 + wNum);
+      if (cx > 0 && cx + w > larguraUtil) { cx = 0; linhaChip += 1; }
+      chips.push({ x: cx, linha: linhaChip, w, texto, numero: String(m.pagina), pagina: m.pagina, wNome });
+      cx += w + INDICE_CHIP_GAP_X;
+    });
+    const alturaChips = chips.length
+      ? INDICE_CHIPS_RECUO_TOPO + (linhaChip + 1) * (INDICE_CHIP_ALTURA + INDICE_CHIP_GAP_Y) + INDICE_LINHA_RESPIRO_FINAL
+      : 0;
+    const altura = INDICE_LINHA_ALTURA + alturaChips;
+    const atual = paginas[paginas.length - 1];
+    if (atual.length > 0 && y + altura > areaFimY) {
+      paginas.push([]);
+      y = areaTopoY;
+    }
+    paginas[paginas.length - 1].push({ grupo, y, chips });
+    y += altura;
+  });
+  return paginas;
+}
+
+// Resolve a circularidade "nº de páginas do índice <-> números de página nos
+// chips" (os números dependem de quantas páginas o índice ocupa, e a largura
+// dos chips depende dos números): o nº de páginas só cresce, então itera até
+// estabilizar. `infoRelativo[i]` traz as páginas RELATIVAS ao 1º conteúdo.
+function _resolverIndice(doc, infoRelativo, areaTopoY, areaFimY, larguraUtil) {
+  let n = 1;
+  for (let i = 0; i < 6; i += 1) {
+    const info = infoRelativo.map((g) => ({
+      pagina: n + 1 + g.pagina,
+      marcas: g.marcas.map((m) => ({ nome: m.nome, pagina: n + 1 + m.pagina })),
+    }));
+    const paginas = _montarLayoutIndice(doc, info, areaTopoY, areaFimY, larguraUtil);
+    if (paginas.length <= n) return { paginasIndice: n, paginas, info };
+    n = paginas.length;
+  }
+  const info = infoRelativo.map((g) => ({
+    pagina: n + 1 + g.pagina,
+    marcas: g.marcas.map((m) => ({ nome: m.nome, pagina: n + 1 + m.pagina })),
+  }));
+  return { paginasIndice: n, paginas: _montarLayoutIndice(doc, info, areaTopoY, areaFimY, larguraUtil), info };
+}
+
+// Desenha os chips de uma linha do índice (y = topo da linha) e registra os
+// links internos (Linha e chips) para as páginas de destino.
+function _desenharChipsIndice(doc, chips, y, larguraNomeLinha, numeroPaginaLinha) {
+  chips.forEach((c) => {
+    const x = PAGE_MARGIN + c.x;
+    const yc = y + INDICE_LINHA_ALTURA + INDICE_CHIPS_RECUO_TOPO + c.linha * (INDICE_CHIP_ALTURA + INDICE_CHIP_GAP_Y);
+    doc.roundedRect(x, yc, c.w, INDICE_CHIP_ALTURA, INDICE_CHIP_ALTURA / 2).fill(INDICE_CHIP_COR_FUNDO);
+    const yTexto = yc + (INDICE_CHIP_ALTURA - INDICE_CHIP_TAMANHO) / 2 + 0.5;
+    doc.font(INDICE_CHIP_FONTE).fontSize(INDICE_CHIP_TAMANHO).fillColor(INDICE_CHIP_COR_TEXTO)
+      .text(c.texto, x + INDICE_CHIP_PAD_X, yTexto, { lineBreak: false });
+    doc.font(INDICE_CHIP_FONTE_NEGRITO).fontSize(INDICE_CHIP_TAMANHO).fillColor(AZUL)
+      .text(c.numero, x + INDICE_CHIP_PAD_X + c.wNome + 3, yTexto, { lineBreak: false });
+    doc.goTo(x, yc, c.w, INDICE_CHIP_ALTURA, _destinoPagina(c.pagina));
+  });
+  if (larguraNomeLinha > 0) {
+    doc.goTo(PAGE_MARGIN, y, larguraNomeLinha, INDICE_LINHA_ALTURA, _destinoPagina(numeroPaginaLinha));
+  }
+  doc.fillColor("#111827").font("Helvetica");
+}
+
 /**
  * Gera o PDF e faz stream direto pro destino (a `res` do Express — quem
  * chama já seta os headers de Content-Type/Content-Disposition antes).
@@ -3969,9 +4075,6 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
   // --- Pré-cálculo da paginação do índice (ver comentário acima) ---
   const larguraUtilIndice = A4_LARGURA - PAGE_MARGIN * 2;
   const areaFimYIndice = A4_ALTURA - alturaRodapeReal - 8;
-  const alturaDisponivelIndice = areaFimYIndice - areaTopoYIndiceEfetivo;
-  const linhasPorPaginaIndice = Math.max(1, Math.floor(alturaDisponivelIndice / INDICE_LINHA_ALTURA));
-  const paginasIndice = Math.max(1, Math.ceil(grupos.length / linhasPorPaginaIndice));
 
   // 2026-08-28 (sub-agrupamento por marca de veículo — ver comentário em
   // MARCA_HEADER_FONTE e em _calcularLayoutConteudo): a paginação por
@@ -4008,9 +4111,22 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
     : { areaTopoY: process.env.EXP_PROMO === "1" ? A4_LARGURA / PROMO_CABECALHO_LINHA_RATIO + GAP + 14 : AREA_TOPO_Y, areaFimY: A4_ALTURA - alturaRodapeReal - 30.349 };
   const geometriaCompleto = _geometriaGrid(doc, COLS_COMPLETO, process.env.EXP_PROMO === "1" && estilo !== "mecanica" ? 5 : rowsCompleto, true, geometriaOverrides);
   const { posicoes, preenchimentoFinal } = _calcularLayoutConteudo(sequencia, geometriaCompleto, alturaHeaderMarca, false, alturaRodapeReal);
-  const paginaInicialPorGrupo = primeiroIndicePorGrupo.map(
-    (idx) => paginasIndice + 1 + posicoes[idx].pagina
+  // Issue #119: por Linha, as montadoras (cabeçalhos de marca) e a página
+  // relativa onde cada uma abre; o índice (nº de páginas + números nos chips)
+  // é resolvido junto, ver _resolverIndice.
+  const infoRelativo = grupos.map((g, i) => ({ pagina: posicoes[primeiroIndicePorGrupo[i]].pagina, marcas: [] }));
+  {
+    let g = -1;
+    sequencia.forEach((bl, k) => {
+      if (bl.tipo !== "cabecalhoMarca") return;
+      if (bl.inicioDeLinha) g += 1;
+      if (g >= 0 && bl.marca && bl.marca !== bl.linha) infoRelativo[g].marcas.push({ nome: bl.marca, pagina: posicoes[k].pagina });
+    });
+  }
+  const { paginasIndice, paginas: paginasLayoutIndice, info: infoIndice } = _resolverIndice(
+    doc, infoRelativo, areaTopoYIndiceEfetivo, areaFimYIndice, larguraUtilIndice
   );
+  const paginaInicialPorGrupo = infoIndice.map((g) => g.pagina);
 
   // 2026-10-19: pedido do usuário "centralize os fabricantes entre o espaço de
   // linha (título) e rodapé, dando impressão de centralizados, reduzindo o
@@ -4068,12 +4184,10 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
     _desenharCabecalhoIndice(doc, estilo, fabricante);
     _desenharRodape(doc, pagina, estilo);
 
-    const offset = p * linhasPorPaginaIndice;
-    const linhasDestaPagina = grupos.slice(offset, offset + linhasPorPaginaIndice);
-    let y = areaTopoYIndiceEfetivo;
-    linhasDestaPagina.forEach((grupo, i) => {
-      _desenharLinhaIndice(doc, grupo.linha, paginaInicialPorGrupo[offset + i], y, larguraUtilIndice);
-      y += INDICE_LINHA_ALTURA;
+    (paginasLayoutIndice[p] || []).forEach(({ grupo, y, chips }) => {
+      _desenharLinhaIndice(doc, grupos[grupo].linha, paginaInicialPorGrupo[grupo], y, larguraUtilIndice);
+      // Área clicável do nome da Linha: da margem até o bloco "PG nn".
+      _desenharChipsIndice(doc, chips, y, larguraUtilIndice, paginaInicialPorGrupo[grupo]);
     });
   }
 
@@ -4104,6 +4218,7 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
   // nova precisa repetir o nome dela (troca aconteceu no MEIO da página,
   // sem passar por _desenharCabecalho).
   let linhaTituloPagina = null;
+  let marcadorLinha = null;
 
   // 2026-08-28 (pedido "preencha com cards vazios embaixo"): desenha as
   // linhas de preenchimento de UMA página (calculadas em
@@ -4125,6 +4240,8 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
       paginaLocalAtual = pos.pagina;
       doc.addPage();
       pagina += 1;
+      // Issue #119: destino dos links do índice.
+      doc.addNamedDestination(_destinoPagina(pagina), "XYZ", 0, A4_ALTURA, null);
       if (estilo === "mecanica") _desenharFundoGradienteMecanica(doc);
       _desenharCabecalho(doc, bloco.linha, estilo, fabricante);
       _desenharRodape(doc, pagina, estilo);
@@ -4132,6 +4249,9 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
     }
 
     if (bloco.tipo === "cabecalhoMarca") {
+      // Issue #119: marcadores do PDF (Linha -> montadora), na página atual.
+      if (bloco.inicioDeLinha) marcadorLinha = doc.outline.addItem(String(bloco.linha || ""));
+      if (marcadorLinha && bloco.marca && bloco.marca !== bloco.linha) marcadorLinha.addItem(String(bloco.marca));
       // 2026-09-05: Linha nova começando no meio da página (não passou por
       // _desenharCabecalho acima) — prefixa o nome da Linha no cabeçalho de
       // marca pra não parecer continuação da Linha anterior (ver comentário
@@ -4406,4 +4526,8 @@ function _interno() {
   };
 }
 
-module.exports = { gerarPdfCatalogo, gerarPdfCatalogoCompleto, gerarPdfCatalogoPromocional, carregarLogoPromocional, limparCacheBboxFotos };
+module.exports = {
+  gerarPdfCatalogo, gerarPdfCatalogoCompleto, gerarPdfCatalogoPromocional, carregarLogoPromocional, limparCacheBboxFotos,
+  // Issue #119 (índice com montadoras) — expostos para teste.
+  _montarLayoutIndice, _resolverIndice, _nomeMontadoraParaChip,
+};

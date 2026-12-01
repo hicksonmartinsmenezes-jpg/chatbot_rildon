@@ -43,6 +43,16 @@ const ANO_MINIMO = 1950;
 // RAINHA 863, WEGA 664, GAUSS 615, PRADOLUX 586 produtos — o maior valor
 // real hoje é 863). 1000 cobre todos com folga sem abrir mão da trava de
 // segurança contra um filtro genérico demais.
+//
+// 2026-12-01 (catalogo-rildon Issue #150 / PR #151, mesma correção aqui): a
+// "folga" acabou. Depois das correções de reconhecimento de marca RAINHA foi
+// de 863 pra 1086 peças e o Catálogo Completo dela passou a responder 400.
+// Como é ESTE painel que gera os PDFs enviados ao Drive
+// (scripts/x2-drive-lancamentos.js chama localhost/api/catalogo/exportar-pdf),
+// o reenvio falhava calado e o RAINHA.pdf de 24/11, com 841 peças, continuou
+// publicado. O teto agora vale só pra busca livre (marca/modelo/categoria);
+// no Catálogo Completo quem limita o conjunto é o próprio fabricante, e
+// "refine os filtros" nem é ação possível pra quem pediu o catálogo da marca.
 const MAX_EXPORT_PDF = 1000;
 
 // Pedido do usuário (2026-09-02): "Critérios de Pesquisa" mostrava só as
@@ -409,7 +419,9 @@ async function exportarPdfHandler(req, res) {
     if (!produtos.length) {
       return res.status(404).json({ error: "Nenhuma peça encontrada pra exportar com esses critérios." });
     }
-    if (produtos.length > MAX_EXPORT_PDF) {
+    // 2026-12-01: o teto é da busca livre, não do Catálogo Completo (ver o
+    // comentário de MAX_EXPORT_PDF lá em cima).
+    if (!modoCompleto && produtos.length > MAX_EXPORT_PDF) {
       return res.status(400).json({
         error: `A busca encontrou ${produtos.length} peças — refine os filtros (máx. ${MAX_EXPORT_PDF} peças por exportação em PDF).`,
       });

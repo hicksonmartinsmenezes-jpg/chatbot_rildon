@@ -4,15 +4,19 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { instalarMockHttpPdf } = require('./helpers/mock-http-pdf');
 
 describe('envio ao Drive: cancelamento e token (Issue #85)', () => {
   const envOriginal = { ...process.env };
   let tokenPath;
   let driveFactory;
   let filesCreate;
+  let httpGet;
 
   beforeEach(() => {
     jest.resetModules();
+    // 2026-12-01: o PDF agora é baixado com node:http, não com fetch.
+    httpGet = instalarMockHttpPdf();
     tokenPath = path.join(os.tmpdir(), `drive-token-cancel-${process.pid}.json`);
     fs.writeFileSync(tokenPath, '{"refresh_token":"a"}');
     Object.assign(process.env, {
@@ -22,12 +26,10 @@ describe('envio ao Drive: cancelamento e token (Issue #85)', () => {
       GOOGLE_DRIVE_OAUTH_TOKEN_PATH: tokenPath,
       GOOGLE_DRIVE_PASTA_LANCAMENTOS_ID: 'pasta',
     });
-    global.fetch = jest.fn(async (url) => {
-      if (String(url).includes('exportar-pdf')) {
-        return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
-      }
-      return { ok: true, json: async () => ({ opcoes: [{ value: 'AAA' }, { value: 'BBB' }, { value: 'CCC' }] }) };
-    });
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ opcoes: [{ value: 'AAA' }, { value: 'BBB' }, { value: 'CCC' }] }),
+    }));
     filesCreate = jest.fn(async () => ({ data: { id: 'novo' } }));
     driveFactory = jest.fn(() => ({
       files: {
@@ -53,7 +55,7 @@ describe('envio ao Drive: cancelamento e token (Issue #85)', () => {
     try { fs.unlinkSync(tokenPath); } catch { /* ok */ }
   });
 
-  const pdfsGerados = () => global.fetch.mock.calls.filter(([u]) => String(u).includes('exportar-pdf')).length;
+  const pdfsGerados = () => httpGet.mock.calls.length;
 
   test('cancelar no meio do lote para antes do próximo fabricante', async () => {
     const drive = require('../scripts/x2-drive-lancamentos');

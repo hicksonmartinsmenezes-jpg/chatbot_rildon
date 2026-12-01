@@ -116,18 +116,44 @@ async function _descobrirFabricantes(codigos, { baseUrl, apiToken }) {
 // — mais lento que o pronto, mas correto. Não mexe no arquivo em cache:
 // o reenvio semanal completo (rodarUploadTodosFabricantes, que já roda
 // depois do reaquecimento de segunda) continua usando o pronto normal.
-async function _baixarPdfFabricante(fabricante, { baseUrl, apiToken, fresco = false }) {
+// ACHADO 2026-12-01 (ao vivo no servidor da loja): o `fetch` global do Node
+// (undici) derruba a conexão com `TypeError: terminated` depois de 300 s sem
+// cabeçalho ou sem chunk novo, e esse teto NÃO dá pra mudar por chamada. O
+// Catálogo Completo do GAUSS (749 peças) passa disso para gerar na máquina da
+// loja: `node scripts/x2-drive-lancamentos.js --todos --so=GAUSS` falhou com
+// `GAUSS: terminated` depois de ~7 min. Como o erro é tratado por fabricante
+// e o laço segue adiante, a falha ficou calada e o GAUSS.pdf do Drive estava
+// parado em 11/11 — 189 peças a menos que o catálogo de hoje.
+//
+// Aqui a requisição passa a ser feita com node:http direto, que não tem esse
+// teto: o único limite é o de INATIVIDADE abaixo (socket sem nenhum byte
+// novo), generoso e configurável. Catálogo grande demora, mas não é erro.
+const DRIVE_PDF_INATIVIDADE_MS = Number(process.env.DRIVE_PDF_INATIVIDADE_MS) || 15 * 60 * 1000;
+
+function _baixarPdfFabricante(fabricante, { baseUrl, apiToken, fresco = false }) {
   const query = fresco
     ? `fabricante=${encodeURIComponent(fabricante)}&semCache=${Date.now()}`
     : `fabricante=${encodeURIComponent(fabricante)}`;
-  const resposta = await fetch(`${baseUrl}/api/catalogo/exportar-pdf?${query}`, {
-    headers: { Authorization: `Bearer ${apiToken}` },
+  const url = new URL(`${baseUrl}/api/catalogo/exportar-pdf?${query}`);
+  const protocolo = url.protocol === 'https:' ? require('https') : require('http');
+  return new Promise((resolve, reject) => {
+    const req = protocolo.get(url, { headers: { Authorization: `Bearer ${apiToken}` } }, (res) => {
+      const pedacos = [];
+      res.on('data', (c) => pedacos.push(c));
+      res.on('error', reject);
+      res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          return reject(new Error(`PDF de "${fabricante}" falhou (HTTP ${res.statusCode}).`));
+        }
+        resolve(Buffer.concat(pedacos));
+      });
+    });
+    req.setTimeout(DRIVE_PDF_INATIVIDADE_MS, () => {
+      const minutos = Math.round(DRIVE_PDF_INATIVIDADE_MS / 60000);
+      req.destroy(new Error(`PDF de "${fabricante}": ${minutos} min sem resposta do catálogo — geração travada ou lenta demais.`));
+    });
+    req.on('error', reject);
   });
-  if (!resposta.ok) {
-    throw new Error(`PDF de "${fabricante}" falhou (HTTP ${resposta.status}).`);
-  }
-  const arrayBuffer = await resposta.arrayBuffer();
-  return Buffer.from(arrayBuffer);
 }
 
 // ─── Escapa aspas simples pro operador `q` da Drive API (sintaxe própria

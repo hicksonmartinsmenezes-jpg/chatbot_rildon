@@ -39,6 +39,11 @@
  * chamado de um processo rodando no HOST (Windows), mesmo o bot estando
  * dentro do Docker.
  *
+ * 2026-12-17 (Issue #121): o painel passou a rodar na VPS
+ * (https://chatbot.rildoneletro.tech) e as automações do X2 continuam no
+ * Windows da loja — `localhost` deixou de ser o bot. BOT_URL no .env da loja
+ * aponta pra onde o bot está; sem ela, continua o localhost de antes.
+ *
  * ─── userId aceita número puro ─────────────────────────────────────────
  * `sendMessage()` normaliza via `resolveSendJid`/`normalizeJid`
  * (`src/whatsapp/lid-map.js`): qualquer string que não termine em
@@ -51,7 +56,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = `http://localhost:${PORT}`;
+const BASE_URL = (process.env.BOT_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
 /** Manda uma mensagem de texto via bot Rildon (WhatsApp real) pro número
  * informado (ou `process.env.ALERTA_WHATSAPP_NUMERO` se `numero` não vier).

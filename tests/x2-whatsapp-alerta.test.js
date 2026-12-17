@@ -22,3 +22,21 @@ describe('formatarAlerta', () => {
     expect(formatarAlerta({ titulo: 'T', linhas: ['a', 'b'] })).toContain('• A\n• B');
   });
 });
+
+describe('BASE_URL (Issue #121: bot na VPS, automações na loja)', () => {
+  const carregar = (env) => {
+    const antes = { BOT_URL: process.env.BOT_URL, PORT: process.env.PORT };
+    Object.assign(process.env, env);
+    for (const k of Object.keys(env)) if (env[k] === undefined) delete process.env[k];
+    let mod;
+    jest.isolateModules(() => { mod = require('../scripts/x2-whatsapp-alerta'); });
+    for (const [k, v] of Object.entries(antes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    return mod.BASE_URL;
+  };
+  test('sem BOT_URL continua no localhost:PORT', () => {
+    expect(carregar({ BOT_URL: undefined, PORT: '3000' })).toBe('http://localhost:3000');
+  });
+  test('BOT_URL aponta pro bot remoto, sem barra no fim', () => {
+    expect(carregar({ BOT_URL: 'https://chatbot.rildoneletro.tech/' })).toBe('https://chatbot.rildoneletro.tech');
+  });
+});

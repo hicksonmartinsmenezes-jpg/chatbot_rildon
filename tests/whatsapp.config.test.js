@@ -76,3 +76,26 @@ describe("config/whatsapp — estado inicial (antes de conectar)", () => {
     await expect(whatsapp.forceReconnect()).rejects.toThrow(/não foi inicializado/);
   });
 });
+
+describe("limparPastaSessao (Issue #121: auth_info é volume Docker na VPS)", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+
+  test("esvazia a pasta (arquivos e subpastas) mas mantém a pasta em si", () => {
+    const { limparPastaSessao } = require("../src/config/whatsapp");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auth_info-"));
+    fs.writeFileSync(path.join(dir, "creds.json"), "{}");
+    fs.mkdirSync(path.join(dir, "sub"));
+    fs.writeFileSync(path.join(dir, "sub", "pre-key-1.json"), "{}");
+    limparPastaSessao(dir);
+    expect(fs.existsSync(dir)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("pasta inexistente não lança", () => {
+    const { limparPastaSessao } = require("../src/config/whatsapp");
+    expect(() => limparPastaSessao(path.join(os.tmpdir(), "nao-existe-" + Date.now()))).not.toThrow();
+  });
+});

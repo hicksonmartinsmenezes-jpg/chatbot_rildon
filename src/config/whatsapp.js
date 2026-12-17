@@ -240,10 +240,7 @@ async function onConnectionUpdate({ connection, lastDisconnect, qr }) {
     logger.warn(`Conexão encerrada (código ${code}): ${motivo}`);
     if (code === 401 || code === 440) {
       try {
-        fs.rmSync(
-          path.join(__dirname, "../../auth_info"),
-          { recursive: true, force: true }
-        );
+        limparPastaSessao();
         logger.warn("Sessão inválida removida automaticamente.");
       } catch (err) {
         logger.error(`Erro removendo auth_info: ${err.message}`);
@@ -1473,7 +1470,7 @@ async function forceReconnect(opts = {}) {
 
   if (clearSession) {
     try {
-      fs.rmSync(path.join(__dirname, "../../auth_info"), { recursive: true, force: true });
+      limparPastaSessao();
       logger.warn("[WhatsApp] Sessão (auth_info) removida — novo QR será gerado.");
     } catch (err) {
       logger.error(`[WhatsApp] Erro removendo auth_info: ${err.message}`);
@@ -1488,7 +1485,23 @@ async function forceReconnect(opts = {}) {
   }
 }
 
+/**
+ * Apaga a sessão do WhatsApp (auth_info) esvaziando a pasta, sem remover a
+ * pasta em si. Na VPS (Issue #121) auth_info é um volume Docker montado em
+ * /app/auth_info: rmSync na própria pasta falha com EBUSY (não dá para
+ * remover um ponto de montagem), a sessão inválida ficava no disco e o
+ * painel nunca mostrava QR novo depois de um 401/440. Na loja (pasta comum)
+ * o efeito é o mesmo de antes.
+ */
+function limparPastaSessao(dir = path.join(__dirname, "../../auth_info")) {
+  if (!fs.existsSync(dir)) return;
+  for (const nome of fs.readdirSync(dir)) {
+    fs.rmSync(path.join(dir, nome), { recursive: true, force: true });
+  }
+}
+
 module.exports = {
+  limparPastaSessao,
   connectWhatsApp,
   sendMessage,
   sendMedia,

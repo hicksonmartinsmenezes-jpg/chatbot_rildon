@@ -179,6 +179,18 @@ async function enviarComRetry(userId, response) {
 // Agora: só memória dentro do laço (persist/log desligados), cessão do event
 // loop a cada 200 contatos, e UM UPSERT em lote no fim (persistLidMappings),
 // aguardado — o pool nunca vê mais de uma query nossa por vez.
+// Baileys 7 (Issue #137): o número de quem mandou uma mensagem @lid vem em
+// key.remoteJidAlt (o 6.x chamava de senderPn). Aceita os dois e só devolve
+// se for mesmo um número (@s.whatsapp.net), nunca outro @lid.
+function numeroAlternativo(key) {
+  const alt = key && (key.remoteJidAlt || key.senderPn);
+  if (!alt) return null;
+  const s = String(alt);
+  if (s.includes("@") && !s.endsWith("@s.whatsapp.net")) return null;
+  const digitos = s.split("@")[0].split(":")[0].replace(/\D/g, "");
+  return digitos ? `${digitos}@s.whatsapp.net` : null;
+}
+
 async function processContacts(contacts, source) {
   const lista = Array.isArray(contacts) ? contacts : [];
   const novos = [];
@@ -192,8 +204,9 @@ async function processContacts(contacts, source) {
         novos.push([normalizeJid(c.lid), normalizeJid(c.id)]);
       }
     }
-    if (c.id && c.id.includes("@lid") && (c.phone || c.number)) {
-      const phone = (c.phone || c.number).replace(/\D/g, "");
+    // Baileys 7: o número vem em c.phoneNumber ("5579...@s.whatsapp.net").
+    if (c.id && c.id.includes("@lid") && (c.phoneNumber || c.phone || c.number)) {
+      const phone = String(c.phoneNumber || c.phone || c.number).split("@")[0].replace(/\D/g, "");
       const jid = `${phone}@s.whatsapp.net`;
       if (setLidMapping(c.id, jid, `${source}/phone`, { persist: false, log: false })) {
         novos.push([normalizeJid(c.id), normalizeJid(jid)]);
@@ -486,9 +499,8 @@ async function handleOutgoingFromPhone(msg) {
     const resolvedFromMap = resolveLid(jid);
     if (resolvedFromMap) {
       userId = resolvedFromMap;
-    } else if (msg.key.senderPn) {
-      const rawPn = String(msg.key.senderPn).replace(/[^\d]/g, "");
-      userId = `${rawPn}@s.whatsapp.net`;
+    } else if (numeroAlternativo(msg.key)) {
+      userId = numeroAlternativo(msg.key);
       setLidMapping(jid, userId, "senderPn");
     }
   }
@@ -633,10 +645,9 @@ async function onMessagesUpsert({ messages, type }) {
         // sendTo permanece @lid: sessão Signal está ativa com esse JID,
         // responder ao número causaria novo handshake → "Aguardando mensagem"
         logger.info(`[LID→JID] ${jid} → ${userId} (resposta via @lid)`);
-      } else if (msg.key.senderPn) {
-        // Normaliza senderPn para JID completo
-        const rawPn = String(msg.key.senderPn).replace(/[^\d]/g, "");
-        userId = `${rawPn}@s.whatsapp.net`;
+      } else if (numeroAlternativo(msg.key)) {
+        // Número de quem mandou: remoteJidAlt (Baileys 7) ou senderPn (6.x)
+        userId = numeroAlternativo(msg.key);
         setLidMapping(jid, userId, "senderPn");
         // Aqui não temos sessão com o número — usamos o @lid mesmo
         logger.info(`[senderPn] ${jid} → ${userId} (resposta via @lid)`);
@@ -1501,6 +1512,7 @@ function limparPastaSessao(dir = path.join(__dirname, "../../auth_info")) {
 }
 
 module.exports = {
+  numeroAlternativo,
   limparPastaSessao,
   connectWhatsApp,
   sendMessage,

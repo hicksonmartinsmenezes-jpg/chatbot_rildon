@@ -99,3 +99,19 @@ describe("limparPastaSessao (Issue #121: auth_info é volume Docker na VPS)", ()
     expect(() => limparPastaSessao(path.join(os.tmpdir(), "nao-existe-" + Date.now()))).not.toThrow();
   });
 });
+
+describe("numeroAlternativo (Issue #137: Baileys 7 troca senderPn por remoteJidAlt)", () => {
+  const { numeroAlternativo } = require("../src/config/whatsapp");
+  test("lê remoteJidAlt (Baileys 7)", () => {
+    expect(numeroAlternativo({ remoteJid: "123@lid", remoteJidAlt: "5579999990000@s.whatsapp.net" })).toBe("5579999990000@s.whatsapp.net");
+  });
+  test("continua aceitando senderPn (6.x) e sufixo de dispositivo", () => {
+    expect(numeroAlternativo({ senderPn: "5579999990000:12@s.whatsapp.net" })).toBe("5579999990000@s.whatsapp.net");
+    expect(numeroAlternativo({ senderPn: "5579999990000" })).toBe("5579999990000@s.whatsapp.net");
+  });
+  test("não devolve outro @lid nem vazio", () => {
+    expect(numeroAlternativo({ remoteJidAlt: "999@lid" })).toBeNull();
+    expect(numeroAlternativo({})).toBeNull();
+    expect(numeroAlternativo(undefined)).toBeNull();
+  });
+});

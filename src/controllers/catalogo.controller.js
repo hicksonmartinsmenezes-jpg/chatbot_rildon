@@ -716,10 +716,12 @@ async function exportarPdfPromocionalHandler(req, res) {
     // de promocionais de todas as máquinas, e a resposta é só o JSON do item.
     const salvarNome = String(req.body.salvarNome || "").trim();
     if (salvarNome) {
+      const periodo = promocionais.validarPeriodo(req.body.inicio, req.body.fim);
+      if (periodo.erro) return res.status(400).json({ error: periodo.erro });
       const destino = promocionais.novoDestino();
       try {
         await gerarPdfCatalogoPromocional(produtos, precosPorCodigo, destino.stream, modo, opcoesPromo);
-        const item = await destino.publicar({ nome: salvarNome, itens: produtos.length, modo, codigos: produtos.map(p => p.codigo), precos: Object.fromEntries(produtos.map(p => [String(p.codigo), precosPorCodigo.get(String(p.codigo)) ?? null])) });
+        const item = await destino.publicar({ nome: salvarNome, itens: produtos.length, modo, codigos: produtos.map(p => p.codigo), precos: Object.fromEntries(produtos.map(p => [String(p.codigo), precosPorCodigo.get(String(p.codigo)) ?? null])), inicio: periodo.inicio, fim: periodo.fim });
         return res.json({ ok: true, ...item, naoEncontrados });
       } catch (e) {
         destino.descartar();
@@ -1225,8 +1227,20 @@ async function recarregarCatalogoHandler(req, res) {
 }
 
 // GET /api/catalogo/promocionais — lista dos catálogos promocionais já gerados.
+// Por padrão só devolve os que estão dentro do período (início/fim); `?todos=1` traz também os
+// agendados e encerrados (para quem gerencia os catálogos).
 function listarPromocionaisHandler(req, res) {
-  res.json({ itens: promocionais.listar() });
+  const todos = req.query.todos === "1";
+  res.json({ itens: promocionais.listar({ apenasAtivos: !todos }), hoje: promocionais.hojeISO() });
+}
+
+// POST /api/catalogo/promocionais/:id/periodo — muda a data de início/encerramento (vazio = sem limite).
+function periodoPromocionalHandler(req, res) {
+  const periodo = promocionais.validarPeriodo(req.body && req.body.inicio, req.body && req.body.fim);
+  if (periodo.erro) return res.status(400).json({ error: periodo.erro });
+  const item = promocionais.atualizarPeriodo(req.params.id, periodo.inicio, periodo.fim);
+  if (!item) return res.status(404).json({ error: "Catálogo promocional não encontrado." });
+  return res.json({ ok: true, item });
 }
 
 // GET /api/catalogo/promocionais/:id/pdf — o PDF guardado (o programa da loja
@@ -1262,6 +1276,7 @@ module.exports = {
   listarPromocionaisHandler,
   pdfPromocionalHandler,
   removerPromocionalHandler,
+  periodoPromocionalHandler,
   recarregarCatalogoHandler,
   listarSecoesHandler,
   listarLinhasHandler,

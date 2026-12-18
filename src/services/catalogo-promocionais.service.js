@@ -20,7 +20,50 @@ function _nomeLimpo(nome) {
   return n || "Catálogo promocional";
 }
 
-function listar() {
+// Período de exibição (opcional): datas "AAAA-MM-DD", inclusive nos dois extremos. Sem início = já
+// visível; sem fim = não encerra. A data é a do relógio do servidor (a mesma loja, o mesmo fuso).
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function _dataLimpa(v) {
+  const t = String(v || "").trim();
+  if (!DATA_RE.test(t)) return "";
+  const d = new Date(t + "T00:00:00Z");
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t ? "" : t;
+}
+
+function hojeISO(agora = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return `${agora.getFullYear()}-${z(agora.getMonth() + 1)}-${z(agora.getDate())}`;
+}
+
+// Valida o par início/fim vindo do usuário. Devolve { inicio, fim } ou { erro }.
+function validarPeriodo(inicio, fim) {
+  const i = String(inicio || "").trim();
+  const f = String(fim || "").trim();
+  const ini = i ? _dataLimpa(i) : "";
+  const end = f ? _dataLimpa(f) : "";
+  if (i && !ini) return { erro: "Data de início inválida." };
+  if (f && !end) return { erro: "Data de encerramento inválida." };
+  if (ini && end && end < ini) return { erro: "A data de encerramento não pode ser anterior à data de início." };
+  return { inicio: ini, fim: end };
+}
+
+// "agendado" (ainda não começou) | "ativo" (visível) | "encerrado" (já passou do fim).
+function statusPeriodo(inicio, fim, hoje = hojeISO()) {
+  if (inicio && hoje < inicio) return "agendado";
+  if (fim && hoje > fim) return "encerrado";
+  return "ativo";
+}
+
+function _lerMeta(f) {
+  const m = JSON.parse(fs.readFileSync(path.join(PASTA, f), "utf8"));
+  const inicio = _dataLimpa(m.inicio);
+  const fim = _dataLimpa(m.fim);
+  return { m, inicio, fim, status: statusPeriodo(inicio, fim) };
+}
+
+// apenasAtivos: só os que estão dentro do período (o que o balcão deve ver).
+function listar({ apenasAtivos = false } = {}) {
   try {
     return fs.readdirSync(PASTA)
       .filter((f) => f.endsWith(".json"))
@@ -28,8 +71,9 @@ function listar() {
         const id = f.slice(0, -5);
         if (!_idValido(id) || !fs.existsSync(path.join(PASTA, id + ".pdf"))) return null;
         try {
-          const m = JSON.parse(fs.readFileSync(path.join(PASTA, f), "utf8"));
-          return { id, nome: _nomeLimpo(m.nome), criadoEm: m.criadoEm || "", itens: Number(m.itens) || 0, modo: m.modo || "linha" };
+          const { m, inicio, fim, status } = _lerMeta(f);
+          if (apenasAtivos && status !== "ativo") return null;
+          return { id, nome: _nomeLimpo(m.nome), criadoEm: m.criadoEm || "", itens: Number(m.itens) || 0, modo: m.modo || "linha", inicio, fim, status };
         } catch {
           return null;
         }
@@ -56,7 +100,8 @@ function _carregarEmPromocao() {
       const id = f.slice(0, -5);
       if (!_idValido(id) || !fs.existsSync(path.join(PASTA, id + ".pdf"))) continue;
       try {
-        const m = JSON.parse(fs.readFileSync(path.join(PASTA, f), "utf8"));
+        const { m, status } = _lerMeta(f);
+        if (status !== "ativo") continue; // fora do período: não aparece como "em promoção" na busca
         const quando = String(m.criadoEm || "");
         const precos = m.precos && typeof m.precos === "object" ? m.precos : {};
         for (const c of Array.isArray(m.codigos) ? m.codigos : []) {
@@ -102,23 +147,38 @@ function novoDestino() {
   return {
     id,
     stream,
-    async publicar({ nome, itens, modo, codigos, precos }) {
+    async publicar({ nome, itens, modo, codigos, precos, inicio, fim }) {
       await fechado;
       if (fs.statSync(tmp).size <= 0) {
         fs.rmSync(tmp, { force: true });
         throw new Error("PDF vazio");
       }
       fs.renameSync(tmp, final);
-      const meta = { nome: _nomeLimpo(nome), criadoEm: new Date().toISOString(), itens: Number(itens) || 0, modo: modo || "linha" };
+      const ini = _dataLimpa(inicio);
+      const end = _dataLimpa(fim);
+      const meta = { nome: _nomeLimpo(nome), criadoEm: new Date().toISOString(), itens: Number(itens) || 0, modo: modo || "linha", inicio: ini, fim: end };
       fs.writeFileSync(path.join(PASTA, id + ".json"), JSON.stringify({ ...meta, codigos: (codigos || []).map(String), precos: precos || {} }));
       _emPromocaoEm = 0;
-      return { id, ...meta };
+      return { id, ...meta, status: statusPeriodo(ini, end) };
     },
     descartar() {
       try { stream.destroy(); } catch { /* já fechado */ }
       fs.rmSync(tmp, { force: true });
     }
   };
+}
+
+// Troca só o período de um catálogo já guardado. Devolve o item novo, ou null se o id não existe.
+function atualizarPeriodo(id, inicio, fim) {
+  if (!caminhoPdf(id)) return null;
+  const arq = path.join(PASTA, id + ".json");
+  let m;
+  try { m = JSON.parse(fs.readFileSync(arq, "utf8")); } catch { return null; }
+  const ini = _dataLimpa(inicio);
+  const end = _dataLimpa(fim);
+  fs.writeFileSync(arq, JSON.stringify({ ...m, inicio: ini, fim: end }));
+  _emPromocaoEm = 0;
+  return { id, nome: _nomeLimpo(m.nome), criadoEm: m.criadoEm || "", itens: Number(m.itens) || 0, modo: m.modo || "linha", inicio: ini, fim: end, status: statusPeriodo(ini, end) };
 }
 
 function remover(id) {
@@ -130,4 +190,4 @@ function remover(id) {
   return existe;
 }
 
-module.exports = { listar, emPromocao, infoPromocao, caminhoPdf, novoDestino, remover };
+module.exports = { listar, emPromocao, infoPromocao, caminhoPdf, novoDestino, remover, atualizarPeriodo, validarPeriodo, statusPeriodo, hojeISO };

@@ -14,6 +14,7 @@ const {
   listarPromocionaisHandler,
   pdfPromocionalHandler,
   removerPromocionalHandler,
+  periodoPromocionalHandler,
   buscarProdutosHandler,
   listarSecoesHandler,
   listarLinhasHandler,
@@ -184,6 +185,7 @@ router.get("/catalogo/pronto-versao", versaoProntosHandler);
 // Catálogos promocionais guardados (aba "Promocionais" do programa da loja).
 router.get("/catalogo/promocionais", listarPromocionaisHandler);
 router.get("/catalogo/promocionais/:id/pdf", pdfPromocionalHandler);
+router.post("/catalogo/promocionais/:id/periodo", periodoPromocionalHandler);
 router.delete("/catalogo/promocionais/:id", removerPromocionalHandler);
 
 // Atualização do programa da loja (2026-10-23): o programa pergunta qual é a versão mais nova do

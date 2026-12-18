@@ -87,3 +87,42 @@ describe("programa da loja: rotas liberadas sem login", () => {
     expect(casa(ROTAS_ESCRITA, "/estoque/recarregar")).toBe(false);
   });
 });
+
+describe("período de exibição do catálogo promocional", () => {
+  test("validarPeriodo aceita vazio, recusa data inválida e fim antes do início", () => {
+    expect(promocionais.validarPeriodo("", "")).toEqual({ inicio: "", fim: "" });
+    expect(promocionais.validarPeriodo("2026-12-01", "2026-12-31")).toEqual({ inicio: "2026-12-01", fim: "2026-12-31" });
+    expect(promocionais.validarPeriodo("2026-02-30", "").erro).toMatch(/início/);
+    expect(promocionais.validarPeriodo("", "31/12/2026").erro).toMatch(/encerramento/);
+    expect(promocionais.validarPeriodo("2026-12-10", "2026-12-01").erro).toMatch(/anterior/);
+  });
+
+  test("statusPeriodo: agendado, ativo (inclusive nas pontas) e encerrado", () => {
+    expect(promocionais.statusPeriodo("2026-12-10", "", "2026-12-09")).toBe("agendado");
+    expect(promocionais.statusPeriodo("2026-12-10", "2026-12-20", "2026-12-10")).toBe("ativo");
+    expect(promocionais.statusPeriodo("2026-12-10", "2026-12-20", "2026-12-20")).toBe("ativo");
+    expect(promocionais.statusPeriodo("", "2026-12-20", "2026-12-21")).toBe("encerrado");
+    expect(promocionais.statusPeriodo("", "", "2026-12-21")).toBe("ativo");
+  });
+
+  test("fora do período some da lista do balcão e da marcação 'em promoção'", async () => {
+    const d = promocionais.novoDestino();
+    d.stream.end("%PDF");
+    const item = await d.publicar({ nome: "Antiga", itens: 1, codigos: ["Q1"], inicio: "2000-01-01", fim: "2000-01-31" });
+    expect(item.status).toBe("encerrado");
+    expect(promocionais.listar({ apenasAtivos: true }).map((i) => i.id)).not.toContain(d.id);
+    expect(promocionais.listar().map((i) => i.id)).toContain(d.id);
+    expect(promocionais.emPromocao("Q1")).toBe(false);
+
+    const novo = promocionais.atualizarPeriodo(d.id, "", "");
+    expect(novo).toMatchObject({ id: d.id, inicio: "", fim: "", status: "ativo" });
+    expect(promocionais.emPromocao("Q1")).toBe(true);
+    expect(promocionais.atualizarPeriodo("naoexiste1", "", "")).toBeNull();
+    promocionais.remover(d.id);
+  });
+
+  test("rota de período é liberada para o programa da loja", () => {
+    expect(ROTAS_ESCRITA.some((re) => re.test("/catalogo/promocionais/abc123x/periodo"))).toBe(true);
+    expect(ROTAS_ESCRITA.some((re) => re.test("/catalogo/promocionais/../x/periodo"))).toBe(false);
+  });
+});

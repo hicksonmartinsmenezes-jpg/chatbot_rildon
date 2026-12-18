@@ -340,6 +340,9 @@ const CONTACT_MANUAL_TAGS = ["Funcionário", "Fabricante", "Funcionário Pessoal
 let _contactsAutoTags = [];
 
 async function openContactModal(id = null) {
+  // Botao "Adicionar contato" passa o evento do clique como 1o argumento (17-ui-events.js).
+  // So string/numero e ID de contato; o resto significa novo contato.
+  if (typeof id !== "string" && typeof id !== "number") id = null;
   _contactsEditingId = id;
   _contactsAutoTags  = [];
   const overlay = document.getElementById("contact-modal-overlay");

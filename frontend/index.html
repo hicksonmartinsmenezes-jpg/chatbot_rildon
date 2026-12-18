@@ -1293,13 +1293,13 @@ Como podemos ajudar você hoje?
                enxutos — reorganiza as 7 categorias que já existiam, sem
                inventar nenhuma nova. -->
           <div class="settings-tabs-bar" role="tablist">
-            <button type="button" class="settings-tab-btn active" data-settings-tab="atendimento" data-action="switchSettingsTab" data-value="atendimento">Atendimento</button>
-            <button type="button" class="settings-tab-btn" data-settings-tab="cadastro" data-action="switchSettingsTab" data-value="cadastro">Cadastro</button>
-            <button type="button" class="settings-tab-btn" data-settings-tab="avancado" data-action="switchSettingsTab" data-value="avancado">Avançado</button>
+            <button type="button" class="settings-tab-btn active" data-settings-tab="geral" data-action="switchSettingsTab" data-value="geral">Geral</button>
+            <button type="button" class="settings-tab-btn" data-settings-tab="perfil" data-action="switchSettingsTab" data-value="perfil">Perfil</button>
+            <button type="button" class="settings-tab-btn admin-only" data-settings-tab="admin" data-action="switchSettingsTab" data-value="admin">Administração</button>
           </div>
 
-          <!-- Aba: Atendimento — categorias do dia a dia do atendimento -->
-          <div class="settings-tab-panel" data-settings-home-tab="atendimento">
+          <!-- Aba: Geral — configurações do painel (atendimento, conexão, empresa, aparência, histórico) -->
+          <div class="settings-tab-panel" data-settings-home-tab="geral">
             <div class="settings-home-grid">
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="atendimento">
                 <span class="settings-home-icon bg-green"><i class="fa-solid fa-headset"></i></span>
@@ -1309,7 +1309,6 @@ Como podemos ajudar você hoje?
                 </span>
                 <i class="fa-solid fa-chevron-right"></i>
               </button>
-
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="whatsapp">
                 <span class="settings-home-icon bg-green"><i class="fa-brands fa-whatsapp"></i></span>
                 <span>
@@ -1319,7 +1318,6 @@ Como podemos ajudar você hoje?
                 <span id="wa-home-badge" class="badge badge-off" style="margin-left:auto;margin-right:8px">●</span>
                 <i class="fa-solid fa-chevron-right"></i>
               </button>
-
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="notificacoes">
                 <span class="settings-home-icon bg-orange"><i class="fa-solid fa-bell"></i></span>
                 <span>
@@ -1328,21 +1326,6 @@ Como podemos ajudar você hoje?
                 </span>
                 <i class="fa-solid fa-chevron-right"></i>
               </button>
-            </div>
-          </div>
-
-          <!-- Aba: Cadastro — dados de identidade/cadastro -->
-          <div class="settings-tab-panel hidden" data-settings-home-tab="cadastro">
-            <div class="settings-home-grid">
-              <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="usuarios">
-                <span class="settings-home-icon bg-purple"><i class="fa-solid fa-users-gear"></i></span>
-                <span>
-                  <strong>Usuários</strong>
-                  <small>Atendentes, perfis e permissões.</small>
-                </span>
-                <i class="fa-solid fa-chevron-right"></i>
-              </button>
-
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="empresa">
                 <span class="settings-home-icon bg-blue"><i class="fa-solid fa-building"></i></span>
                 <span>
@@ -1351,12 +1334,6 @@ Como podemos ajudar você hoje?
                 </span>
                 <i class="fa-solid fa-chevron-right"></i>
               </button>
-            </div>
-          </div>
-
-          <!-- Aba: Avançado — aparência e retenção de dados -->
-          <div class="settings-tab-panel hidden" data-settings-home-tab="avancado">
-            <div class="settings-home-grid">
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="aparencia">
                 <span class="settings-home-icon bg-indigo"><i class="fa-solid fa-palette"></i></span>
                 <span>
@@ -1365,7 +1342,6 @@ Como podemos ajudar você hoje?
                 </span>
                 <i class="fa-solid fa-chevron-right"></i>
               </button>
-
               <button type="button" class="settings-home-card" data-action="openSettingsPanel" data-value="historico">
                 <span class="settings-home-icon bg-red"><i class="fa-solid fa-clock-rotate-left"></i></span>
                 <span>
@@ -1376,33 +1352,83 @@ Como podemos ajudar você hoje?
               </button>
             </div>
           </div>
-        </section>
 
-        <div class="settings-panel-toolbar hidden" id="settings-panel-toolbar">
-          <button type="button" class="btn-back-settings" data-action="backToSettingsHome">
-            <i class="fa-solid fa-arrow-left"></i> Voltar para configurações
-          </button>
-          <div class="settings-panel-toolbar-right">
-            <strong id="settings-panel-title">Configurações</strong>
-            <button type="button" class="btn-save-settings" data-action="saveSettings">
-              <i class="fa-solid fa-floppy-disk"></i> Salvar alterações
-            </button>
-          </div>
-        </div>
+          <!-- Aba: Perfil — dados e segurança de quem está logado (qualquer perfil) -->
+          <div class="settings-tab-panel hidden" data-settings-home-tab="perfil">
+            <div class="settings-profile-layout">
+              <div class="settings-card settings-profile-card">
+                <div class="settings-profile-head">
+                  <div id="settings-profile-avatar" class="settings-profile-avatar">?</div>
+                  <div class="settings-profile-id">
+                    <h3 id="settings-profile-name">—</h3>
+                    <span id="settings-profile-role" class="settings-profile-role">—</span>
+                  </div>
+                </div>
+                <dl class="settings-profile-list">
+                  <div><dt>Usuário</dt><dd id="settings-profile-username">—</dd></div>
+                  <div><dt>Telefone</dt><dd id="settings-profile-phone">—</dd></div>
+                  <div><dt>Telas liberadas</dt><dd id="settings-profile-screens">—</dd></div>
+                </dl>
+                <button type="button" class="btn-save-settings settings-profile-btn" data-action="openProfileModal">
+                  <i class="fa-solid fa-user-pen"></i> Editar perfil e foto
+                </button>
+              </div>
 
-        <section class="settings-grid settings-detail-grid hidden" id="settings-detail-grid">
-          <div class="settings-card settings-detail-card" data-settings-panel="usuarios">
-            <div class="settings-card-title">
-              <span class="settings-icon bg-purple">
-                <i class="fa-solid fa-users-gear"></i>
-              </span>
-              <div>
-                <h3>Usuários do painel</h3>
-                <p>Cadastre atendentes e defina permissões de acesso.</p>
+              <div class="settings-card settings-profile-card">
+                <div class="settings-card-title">
+                  <span class="settings-icon bg-green"><i class="fa-solid fa-shield-halved"></i></span>
+                  <div>
+                    <h3>Segurança</h3>
+                    <p>Proteja o acesso à sua conta.</p>
+                  </div>
+                </div>
+                <div class="settings-profile-row">
+                  <div>
+                    <strong>Autenticação de dois fatores</strong>
+                    <div id="settings-twofa-status" class="twofa-status-line">Carregando status...</div>
+                  </div>
+                  <button type="button" id="settings-twofa-btn" class="twofa-secondary-btn" data-action="startTwoFactorSetup">Gerenciar 2FA</button>
+                </div>
+              </div>
+
+              <div class="settings-card settings-profile-card">
+                <div class="settings-card-title">
+                  <span class="settings-icon bg-indigo"><i class="fa-solid fa-sliders"></i></span>
+                  <div>
+                    <h3>Preferências</h3>
+                    <p>Valem só para você, neste computador.</p>
+                  </div>
+                </div>
+                <div class="settings-profile-row">
+                  <div>
+                    <strong>Tema do painel</strong>
+                    <div class="twofa-status-line">Alterna entre claro e escuro.</div>
+                  </div>
+                  <button type="button" class="twofa-secondary-btn" data-action="toggleTheme"><i class="fa-solid fa-circle-half-stroke"></i> Alternar tema</button>
+                </div>
+                <div class="settings-profile-row">
+                  <div>
+                    <strong>Sessão</strong>
+                    <div class="twofa-status-line">Encerra o acesso neste navegador.</div>
+                  </div>
+                  <button type="button" class="twofa-secondary-btn settings-logout-btn" data-action="logout"><i class="fa-solid fa-right-from-bracket"></i> Sair da conta</button>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div class="settings-form">
+          <!-- Aba: Administração — só administradores: criar usuários e ver os já cadastrados -->
+          <div class="settings-tab-panel hidden admin-only" data-settings-home-tab="admin">
+            <div class="settings-admin-layout">
+              <div class="settings-card settings-admin-card">
+                <div class="settings-card-title">
+                  <span class="settings-icon bg-purple"><i class="fa-solid fa-user-plus"></i></span>
+                  <div>
+                    <h3>Criar usuário</h3>
+                    <p>Cadastre atendentes e defina permissões de acesso.</p>
+                  </div>
+                </div>
+                <div class="settings-form">
               <label>Nome</label>
               <input id="user-name" type="text" placeholder="Ex: Maria Atendente">
 
@@ -1447,15 +1473,36 @@ Como podemos ajudar você hoje?
                 <i class="fa-solid fa-user-plus"></i>
                 Criar usuário
               </button>
+                </div>
+              </div>
 
-              <hr>
-
-              <h3>Usuários cadastrados</h3>
-              <div id="users-list"></div>
+              <div class="settings-card settings-admin-card">
+                <div class="settings-card-title">
+                  <span class="settings-icon bg-purple"><i class="fa-solid fa-users-gear"></i></span>
+                  <div>
+                    <h3>Usuários cadastrados</h3>
+                    <p>Edite permissões, redefina acessos ou remova usuários.</p>
+                  </div>
+                </div>
+                <div id="users-list"></div>
+              </div>
             </div>
           </div>
+        </section>
 
+        <div class="settings-panel-toolbar hidden" id="settings-panel-toolbar">
+          <button type="button" class="btn-back-settings" data-action="backToSettingsHome">
+            <i class="fa-solid fa-arrow-left"></i> Voltar para configurações
+          </button>
+          <div class="settings-panel-toolbar-right">
+            <strong id="settings-panel-title">Configurações</strong>
+            <button type="button" class="btn-save-settings" data-action="saveSettings">
+              <i class="fa-solid fa-floppy-disk"></i> Salvar alterações
+            </button>
+          </div>
+        </div>
 
+        <!-- Fica fora de #settings-detail-grid: a lista de usuários agora mora na aba Administração (tela inicial), e dentro da seção escondida a janela não aparecia. -->
         <div id="user-permissions-modal" class="user-permissions-modal hidden" data-backdrop-action="closeUserPermissionsModal">
           <div class="user-permissions-dialog">
             <div class="user-permissions-dialog-header">
@@ -1478,6 +1525,7 @@ Como podemos ajudar você hoje?
           </div>
         </div>
 
+        <section class="settings-grid settings-detail-grid hidden" id="settings-detail-grid">
           <div class="settings-card settings-detail-card" data-settings-panel="empresa">
             <div class="settings-card-title">
               <span class="settings-icon bg-blue"><i class="fa-solid fa-building"></i></span>

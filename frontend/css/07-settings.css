@@ -582,3 +582,51 @@ body.light-theme .settings-tab-btn.active { color: var(--primary); }
     flex-direction: column;
   }
 }
+
+/* ─── Rolagem vertical da tela de Configurações (2026-12-15) ───────────────
+   O painel principal tem overflow:hidden; sem isto o que passa da altura da tela fica cortado. */
+#tab-settings:not(.hidden) {
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+}
+#tab-settings::-webkit-scrollbar { width: 10px; }
+#tab-settings::-webkit-scrollbar-track { background: transparent; }
+#tab-settings::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+#tab-settings::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.75); background-clip: padding-box; }
+
+/* ─── Aba Perfil ─────────────────────────── */
+.settings-profile-layout,
+.settings-admin-layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.settings-profile-layout { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.settings-admin-layout { grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.2fr); }
+@media (max-width: 1000px) { .settings-admin-layout { grid-template-columns: 1fr; } }
+
+.settings-profile-card { display: flex; flex-direction: column; gap: 14px; }
+.settings-profile-head { display: flex; align-items: center; gap: 14px; }
+.settings-profile-avatar {
+  width: 64px; height: 64px; border-radius: 50%; flex: 0 0 64px; overflow: hidden;
+  display: grid; place-items: center; font-size: 22px; font-weight: 900; color: #fff;
+  background: linear-gradient(135deg, var(--primary), #1554c7);
+}
+.settings-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.settings-profile-id h3 { margin: 0 0 4px; font-size: 18px; }
+.settings-profile-role {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  background: rgba(29, 108, 245, 0.16); color: var(--primary);
+}
+.settings-profile-list { margin: 0; display: grid; gap: 10px; }
+.settings-profile-list > div { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.settings-profile-list dt { font-size: 12px; font-weight: 700; opacity: .7; }
+.settings-profile-list dd { margin: 0; font-size: 13px; font-weight: 700; text-align: right; }
+.settings-profile-btn { height: 44px; justify-content: center; }
+.settings-profile-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.settings-logout-btn { color: #f87171; }
+.settings-admin-card .settings-form { margin-top: 12px; }

@@ -34,10 +34,6 @@ function openSettingsPanel(panelName) {
     title.textContent = SETTINGS_PANEL_TITLES[panelName] || "Configurações";
   }
 
-  if (panelName === "usuarios" && typeof loadPanelUsers === "function") {
-    loadPanelUsers({ silent: panelUsersCache?.length > 0 });
-  }
-
   // Ao abrir o painel WhatsApp, busca status/QR pendente (evento socket é efêmero)
   if (panelName === "whatsapp" && typeof loadWaStatus === "function") {
     loadWaStatus();
@@ -50,13 +46,25 @@ function openSettingsPanel(panelName) {
 // Aparência/Histórico. Usa data-settings-home-tab (não data-settings-panel,
 // que já é o atributo dos formulários de detalhe abertos por
 // openSettingsPanel — nomes diferentes de propósito pra não colidir).
+// 2026-12-15 (pedido do usuário): abas viraram Geral / Perfil / Administração.
+// "Administração" (criar usuário + lista) é só do admin; "Perfil" é de quem está logado.
 function switchSettingsTab(tab) {
+  // Perfil e Administração são telas inline: se um detalhe de "Geral" estava aberto, volta pra home.
+  if (document.getElementById("settings-detail-grid") && !document.getElementById("settings-detail-grid").classList.contains("hidden")) {
+    backToSettingsHome();
+  }
   document.querySelectorAll(".settings-tab-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.settingsTab === tab);
   });
   document.querySelectorAll("[data-settings-home-tab]").forEach(panel => {
     panel.classList.toggle("hidden", panel.dataset.settingsHomeTab !== tab);
   });
+  if (tab === "perfil" && typeof renderSettingsProfile === "function") renderSettingsProfile();
+  if (tab === "admin" && typeof loadPanelUsers === "function") {
+    loadPanelUsers({ silent: typeof panelUsersCache !== "undefined" && panelUsersCache?.length > 0 });
+  }
+  const area = document.getElementById("tab-settings");
+  if (area) area.scrollTop = 0;
 }
 
 function backToSettingsHome() {

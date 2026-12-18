@@ -96,6 +96,7 @@ async function saveProfile() {
 
   
     applyUserProfileVisual(updatedUser);
+    renderSettingsProfile();
     closeProfileModal();
     showToast("✅ Perfil salvo no servidor!");
   } catch (err) {
@@ -195,6 +196,19 @@ function updateTwoFactorStatusUI() {
 
   actionBtn.textContent    = enabled ? "Desativar 2FA" : "Ativar 2FA";
   actionBtn.dataset.action = enabled ? "openTwoFactorDisableStep" : "startTwoFactorSetup";
+
+  // Mesmo estado na aba Perfil das Configurações.
+  const tabStatus = document.getElementById("settings-twofa-status");
+  const tabBtn    = document.getElementById("settings-twofa-btn");
+  if (tabStatus) {
+    tabStatus.textContent = statusLine.textContent;
+    tabStatus.classList.toggle("twofa-on", enabled);
+    tabStatus.classList.toggle("twofa-off", !enabled);
+  }
+  if (tabBtn) {
+    tabBtn.textContent    = actionBtn.textContent;
+    tabBtn.dataset.action = actionBtn.dataset.action;
+  }
 }
 
 function closeTwoFactorModal() {
@@ -320,4 +334,33 @@ async function confirmDisableTwoFactor() {
   } catch (err) {
     if (errorEl) errorEl.textContent = err.message;
   }
+}
+
+// ─── Aba "Perfil" das Configurações ───────────────────────────────────────────
+// Resumo (somente leitura) de quem está logado; edição continua no modal "Meu Perfil".
+const PERFIL_ROTULOS = { admin: "Administrador", supervisor: "Supervisor", atendente: "Atendimento" };
+
+function renderSettingsProfile() {
+  const user = getCurrentUser();
+  if (!user) return;
+  const nome = user.nome || user.usuario || "Usuário";
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+  set("settings-profile-name", nome);
+  set("settings-profile-role", PERFIL_ROTULOS[user.perfil] || user.perfil || "—");
+  set("settings-profile-username", user.usuario ? "@" + user.usuario : "—");
+  set("settings-profile-phone", user.numero || "Não informado");
+
+  const allowed = typeof getAllowedUserScreens === "function" ? getAllowedUserScreens(user) : {};
+  const labels = (typeof PANEL_SCREEN_PERMISSIONS !== "undefined" ? PANEL_SCREEN_PERMISSIONS : [])
+    .filter(screen => user.perfil === "admin" || allowed[screen.id] === true)
+    .map(screen => screen.label);
+  set("settings-profile-screens", labels.length ? labels.join(", ") : "Nenhuma");
+
+  const avatar = document.getElementById("settings-profile-avatar");
+  if (avatar) {
+    const photo = safeUrl(user.foto);
+    avatar.innerHTML = photo ? `<img src="${escapeAttr(photo)}" alt="Perfil">` : safe(initials(nome));
+  }
+  updateTwoFactorStatusUI();
 }

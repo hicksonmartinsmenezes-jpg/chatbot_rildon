@@ -37,15 +37,15 @@
     "format:check": "prettier --check \"src/**/*.js\" \"tests/**/*.js\""
   },
   "dependencies": {
+    "@e965/xlsx": "0.20.3",
     "@modelcontextprotocol/sdk": "^1.20.1",
     "@sentry/node": "^10.63.0",
-    "@whiskeysockets/baileys": "^6.7.24",
+    "@whiskeysockets/baileys": "^7.2.4",
     "axios": "^1.16.1",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
-    "@e965/xlsx": "0.20.3",
     "exceljs": "^4.4.0",
     "express": "^4.22.2",
     "express-rate-limit": "^8.5.2",

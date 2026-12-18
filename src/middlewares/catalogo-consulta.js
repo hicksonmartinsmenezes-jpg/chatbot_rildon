@@ -27,7 +27,8 @@ const ROTAS_ESCRITA = [
   /^\/catalogo\/produtos\/[^/]+\/(foto-preferida|foto-ocultar|linha)\/?$/,
   /^\/catalogo\/produtos\/[^/]+\/fotos\/upload\/?$/,
   /^\/catalogo\/exportar-selecionados-pdf\/?$/,
-  /^\/catalogo\/promocional\/(exportar-pdf|importar-arquivo)\/?$/
+  /^\/catalogo\/promocional\/(exportar-pdf|importar-arquivo)\/?$/,
+  /^\/catalogo\/promocionais\/[a-z0-9]+\/periodo\/?$/ // início/encerramento do promocional
 ];
 
 // Apagar um catálogo promocional guardado (aba "Promocionais", 2026-10-23) — único DELETE liberado.

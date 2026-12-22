@@ -20,6 +20,7 @@
  */
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { abrirEm100 } = require("../utils/pdf-abertura");
 
 const ASSETS = path.join(__dirname, "..", "assets");
 const IMG_CABECALHO = path.join(ASSETS, "catalogo-completo-v2-cabecalho.png"); // 800×110
@@ -251,6 +252,7 @@ async function gerarPdfCatalogoContinuo(produtos, fabricante, destino, H, opcoes
 
   const doc = new PDFDocument({ size: [LARGURA, 200], margin: 0, autoFirstPage: false });
   doc.pipe(destino);
+  abrirEm100(doc); // Issue #139
   registrar(doc);
 
   const titulo = fabricante && !/diversos/i.test(String(fabricante)) ? `Catálogo ${String(fabricante).toUpperCase()}` : "Catálogo de Produtos";

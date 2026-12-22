@@ -14,6 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { abrirEm100 } = require("../utils/pdf-abertura");
 
 const LOGO_ARIELO = fs.readFileSync(path.join(__dirname, "../assets/catalogo-arielo-logo.png"));
 const LOGO_RATIO = 565 / 353;
@@ -124,6 +125,7 @@ async function gerarPdfCatalogoArielo(produtos, fabricante, destino, helpers) {
   // a flag. Mesma mudança feita em catalogo-pdf.service.js.
   const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false });
   doc.pipe(destino);
+  abrirEm100(doc); // Issue #139
   doc.registerFont(H.TITULO_FONTE, H.TITULO_FONTE_ARQUIVO);
   doc.registerFont(H.RODAPE_NUMERO_FONTE, H.RODAPE_NUMERO_FONTE_ARQUIVO);
   doc.registerFont("Quicksand-Bold", path.join(__dirname, "..", "assets", "fonts", "Quicksand-Bold.ttf"));

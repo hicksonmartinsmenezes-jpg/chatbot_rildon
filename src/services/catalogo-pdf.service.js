@@ -68,6 +68,7 @@
 const fs = require("fs");
 const path = require("path");
 const PDFDocument = require("pdfkit");
+const { abrirEm100 } = require("../utils/pdf-abertura");
 const jpeg = require("jpeg-js");
 const { ehMesmaFoto, limparCacheAhash } = require("./catalogo-foto-duplicada");
 const { obterFoto } = require("./catalogo-fotos.service");
@@ -4027,6 +4028,7 @@ async function gerarPdfCatalogoCompleto(produtos, fabricante, destino, tipoCompl
   // chamadas de _cederEventLoop — distribuindo o custo. O PDF sai idêntico.
   const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false });
   doc.pipe(destino);
+  abrirEm100(doc); // Issue #139
   doc.registerFont(TITULO_FONTE, TITULO_FONTE_ARQUIVO);
   doc.registerFont(PROMO_TITULO_FONTE, PROMO_TITULO_FONTE_ARQUIVO);
   // Quicksand só é usada no card do Catálogo Completo (_desenharCardCatalogoCompleto)
@@ -4376,6 +4378,7 @@ async function gerarPdfCatalogoPromocional(produtos, precosPorCodigo, destino, m
   // chamadas de _cederEventLoop — distribuindo o custo. O PDF sai idêntico.
   const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false });
   doc.pipe(destino);
+  abrirEm100(doc); // Issue #139
   doc.registerFont(TITULO_FONTE, TITULO_FONTE_ARQUIVO);
   doc.registerFont(PROMO_TITULO_FONTE, PROMO_TITULO_FONTE_ARQUIVO);
   doc.registerFont(QUICKSAND_BOLD, QUICKSAND_BOLD_ARQUIVO);

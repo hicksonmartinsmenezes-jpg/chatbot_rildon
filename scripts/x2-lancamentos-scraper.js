@@ -558,6 +558,8 @@ async function rodar({ channel, confirmar, modoAutomatico, dataInicioRecebimento
 
     const snapshot = await capturarLancamentos(context, { modoAutomatico, dataInicioRecebimento, dataFimRecebimento });
     await salvarCaptura(snapshot);
+    // Envia período + códigos à VPS para a tela de Lançamentos do catalogo.exe (best-effort, nunca lança).
+    await require('./x2-lancamentos-vps').enviarLancamentosParaVps(snapshot).catch(() => {});
     console.log(`Captura salva: ${snapshot.produtos.length} produto(s) novo(s) — recebimento de ${snapshot.periodoRecebimento.de} a ${snapshot.periodoRecebimento.ate}.`);
     return snapshot;
   } finally {
